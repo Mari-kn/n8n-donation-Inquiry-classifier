@@ -1,0 +1,243 @@
+{
+  "name": "Donation Inquiry Classifier",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "trackLastMessageId": true
+        }
+      },
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.1,
+      "position": [
+        -704,
+        -32
+      ],
+      "id": "e6f070d1-8cde-42b9-b7b1-d80bbb192dd2",
+      "name": "Email Trigger (IMAP)",
+      "credentials": {
+        "imap": {
+          "id": "cCnSuLncw99WkEH9",
+          "name": "IMAP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Subject: {{ $json.subject }} Body: {{ $json.textPlain }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are an AI assistant helping to triage foundation emails. Categorize the email into one of: \"New Application\", \"Status Update\", \"General Question\", or \"Irrelevant\". Extract the Organization Name, Contact Person, and Project Title if they are mentioned. Respond ONLY in JSON format with keys: \"category\", \"organization\", \"contact\", \"project\"."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        -224,
+        -32
+      ],
+      "id": "9a291200-4aa0-4e6f-8729-90ff4f30726b",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {
+          "maxTokens": 50
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -224,
+        176
+      ],
+      "id": "d35ab38f-1904-489c-b6dc-c8fde62255f0",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "3yJYeDHFsNbAlyZm",
+          "name": "OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get raw AI output\nlet aiText = $json.text;\n\n// 1. Remove the leading \"json\" or \"```json\" or any accidental prefix\naiText = aiText\n  .replace(/^\\\"?json/i, \"\")      // remove \"json\"\n  .replace(/^\\\"?```json/i, \"\")   // remove ```json\n  .replace(/```$/, \"\")           // remove ending ```\n  .trim();\n\n// 2. Remove surrounding quotes if the whole JSON is inside \"\"\nif (aiText.startsWith('\"') && aiText.endsWith('\"')) {\n  aiText = aiText.slice(1, -1);\n}\n\n// 3. Replace escaped quotes \\\" → \"\naiText = aiText.replace(/\\\\\"/g, '\"');\n\n// 4. Now try to parse cleaned JSON\nlet classification;\ntry {\n  classification = JSON.parse(aiText);\n} catch (error) {\n  throw new Error(\"CLEANED AI output but still invalid JSON: \" + aiText);\n}\n\n// 5. Return clean object\nreturn {\n  json: classification\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        128,
+        -32
+      ],
+      "id": "7f1d11a5-d4f8-4e95-bbed-0bce17835504",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "fromEmail": "Plattner Foundation<mariakiani9@gmail.com>",
+        "toEmail": "={{ $node[\"Email Trigger (IMAP)\"].json.from }}",
+        "subject": "Re: Your Application to Plattner Foundation",
+        "html": "=Dear Applicant,<br><br>\n\nThank you for your application to the Plattner Foundation. We have received your submission.<br>\nPlease visit our application portal at  \n<a href=\"https://plattnerfoundation.org/apply\" target=\"_blank\">\n    https://plattnerfoundation.org/apply\n</a>  \nfor updates on your submission.<br><br>\n\nWe will review your proposal titled \"{{ $json.project || 'your project' }}\" and get back to you within 2 weeks.<br><br>\n\nSincerely,<br>\nThe Plattner Foundation Team\n\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        640,
+        -224
+      ],
+      "id": "080bd0d1-9836-4a93-b84a-ef3852c18160",
+      "name": "Send email",
+      "webhookId": "134f1ba6-25d5-4e49-b610-787d9f58a9d5",
+      "credentials": {
+        "smtp": {
+          "id": "pbN47aVhIVApntfB",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "console.log('Category:', $json.category);\nreturn { json: $json };\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        -16
+      ],
+      "id": "e24e65aa-8470-4675-98de-98f14d6778f6",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a3752873-c687-45d4-92cc-6f2f2b73a302",
+              "leftValue": "={{$json[\"category\"]}}",
+              "rightValue": "New Application",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        336,
+        -32
+      ],
+      "id": "5870a8ef-e66b-4237-9e46-0dcd2e8a890b",
+      "name": "If"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Email Trigger (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "9d75e788-5f1c-4539-9cfd-12b9ac2380da",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f323248c369f92e2ba9a4da0210cb5f47b7960a8af8fdd57634f4984d2bce6a6"
+  },
+  "id": "uY48mYnGOInn4rIl",
+  "tags": [
+    {
+      "name": "SAP",
+      "id": "tHZKDfts8SNRUD5w",
+      "updatedAt": "2025-11-16T23:50:31.480Z",
+      "createdAt": "2025-11-16T23:50:31.480Z"
+    }
+  ]
+}
